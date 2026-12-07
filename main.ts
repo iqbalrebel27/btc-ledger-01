@@ -11,10 +11,18 @@ async function* lines() {
   if (rest.length > 0) yield rest.toString('utf8');
 }
 let bought = false;
+let linesSeen = 0;
 for await (const line of lines()) {
+  linesSeen += 1;
   let out = '{"action":"hold"}';
   if (!bought) {
-    try { if (JSON.parse(line).asset === 'ETH') { out = '{"action":"buy","pct":100}'; bought = true; } } catch { /* hold */ }
+    try {
+      const msg = JSON.parse(line);
+      // Buy only on a real ETH candle: a line whose open price parses to a
+      // positive finite number. Control or malformed lines never trigger it.
+      const open = Number(msg.open);
+      if (msg.asset === 'ETH' && Number.isFinite(open) && open > 0) { out = '{"action":"buy","pct":100}'; bought = true; }
+    } catch { /* unparseable line: hold */ }
   }
   if (!process.stdout.write(out + '\n')) await new Promise<void>((r) => process.stdout.once('drain', r));
 }
